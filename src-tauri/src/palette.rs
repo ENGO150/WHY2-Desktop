@@ -57,6 +57,7 @@ pub(crate) fn command_args(args: &'static [command::CommandArg]) -> Vec<CommandA
             ArgValues::Monitors => "monitors",
             ArgValues::Roles => "roles",
             ArgValues::Bools => "bools",
+            ArgValues::WebhookActions => "webhook_actions",
         }.to_string(),
     }).collect()
 }
@@ -179,6 +180,7 @@ pub(crate) fn get_vocabulary(values: String, typed: String) -> Vec<VocabularyVal
         //THIS LIST, SO OFFERING THE NAMES IS THE ONLY WAY THE TWO CANNOT DRIFT
         "roles" => Role::ALL.iter().map(|role| VocabularyValue { value: role.to_string(), color: None }).collect(),
 
+        "webhook_actions" => ["add", "remove", "list"].into_iter().map(|value| VocabularyValue { value: value.to_owned(), color: None }).collect(),
         "bools" => ["true", "false"].into_iter().map(|value| VocabularyValue { value: value.to_string(), color: None }).collect(),
 
         //THE CRATE'S OWN LIST AND NOT TAURI'S: THESE ARE THE NAMES /screen RESOLVES AGAINST, AND A WINDOW

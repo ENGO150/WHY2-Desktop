@@ -285,10 +285,11 @@ pub(crate) fn notify(key: &str, title: &str, text: &str)
 
     let posted = vm.attach_current_thread(|env| -> jni::errors::Result<bool>
     {
+        let label = if key.starts_with("dm:") { tr!("android.channel_direct") } else { tr!("android.channel_messages") };
         let key = env.new_string(key)?;
         let title = env.new_string(title)?;
         let text = env.new_string(text)?;
-        let label = env.new_string(tr!("android.channel_messages"))?;
+        let label = env.new_string(label)?;
 
         env.call_static_method(&**class, JNIString::new("post"),
             jni_sig!("(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"),

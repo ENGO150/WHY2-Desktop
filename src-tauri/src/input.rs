@@ -42,7 +42,7 @@ use why2_chat::
     network::
     {
         client,
-        codes::{ PacketCode, Device, ChatUpload },
+        codes::{ PacketCode, Device, ChatUpload, WebhookAction },
     },
 };
 
@@ -330,6 +330,24 @@ pub(crate) async fn server_command(app: &AppHandle, state: &AppState, write_stre
         Subcommand::Say       => PacketCode::ServerSay { message: tail.to_owned() },
         Subcommand::Settings  => PacketCode::ServerSettingsRequest,
 
+        Subcommand::Webhook =>
+        {
+            let mut args = tail.split_whitespace();
+            let action = match (args.next().map(str::to_ascii_lowercase).as_deref(), args.next(), args.next())
+            {
+                (Some("add"), name, None) => WebhookAction::Add { name: name.map(str::to_owned) },
+                (Some("remove"), Some(id), None) => match id.parse()
+                {
+                    Ok(id) => WebhookAction::RemoveById { id },
+                    Err(_) => return popup(app, tr!("bridge.invalid_usage")),
+                },
+                (Some("list"), None, None) => WebhookAction::List,
+                _ => return popup(app, tr!("bridge.invalid_usage")),
+            };
+
+            PacketCode::ServerWebhook { action }
+        },
+
         //THE ONE ACTION THAT AIMS AT A USER AND STILL TAKES A ROLE
         Subcommand::Role =>
         {
@@ -560,9 +578,7 @@ pub(crate) async fn send_input(input: String, peer: Option<String>, app: AppHand
                         None => popup(&app, usage("/hearts", "arg.id")),
                     },
 
-                    //MUTING IS ENTIRELY OURS: THE CRATE KEEPS THE SET AND DROPS THE AUDIO (AND THE
-                    //MESSAGES) OF ANYBODY IN IT, AND THE SERVER IS NEVER TOLD WHO WE ARE NOT LISTENING TO
-                    //NO PARAMETER IS OUR OWN MICROPHONE, WHICH IS ALSO THE ONLY ROW OF THE PANEL WITH NO ID
+                    //LOCAL MICROPHONE MUTE IS SHARED WITH THE ROSTER. PEER MUTE ONLY AFFECTS OUR PLAYBACK.
                     #[cfg(voice)]
                     Command::Mute => match parameters.as_deref().map(|id| id.trim().parse::<usize>())
                     {
@@ -572,7 +588,13 @@ pub(crate) async fn send_input(input: String, peer: Option<String>, app: AppHand
                         {
                             let id = parsed.map(|parsed| parsed.unwrap_or_default());
 
-                            say(&app, ChatMessage::ok(match (options::toggle_mute(id), id)
+                            let muted = options::toggle_mute(id);
+                            if id.is_none()
+                            {
+                                send_packet(&state, &write_stream, PacketCode::MuteVoiceRequest { muted }).await;
+                            }
+
+                            say(&app, ChatMessage::ok(match (muted, id)
                             {
                                 (true, Some(id)) => tr!("mute.muted_id", id),
                                 (false, Some(id)) => tr!("mute.unmuted_id", id),

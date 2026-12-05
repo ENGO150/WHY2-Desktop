@@ -74,6 +74,7 @@ picture_save_failed = "Uložení obrázku selhalo."
 
 [android]
 channel_session = "Relace"
+channel_direct = "Soukromé zprávy"
 channel_messages = "Zprávy"
 connected = "Připojeno"
 connected_to = "Připojeno k {server}"
@@ -121,6 +122,7 @@ delete_for_good = "Smazat natrvalo"
 send_failed = "Požadavek se nepodařilo odeslat."
 
 [chat]
+webhook = "Webhook"
 today = "Dnes"
 yesterday = "Včera"
 private = "soukromé"
@@ -229,6 +231,7 @@ not_set = "Nenastaveno"
 in_channel = "{username} v #{channel}"
 
 [side]
+mic_muted = "Mikrofon ztlumen"
 new_channel = "Nový kanál"
 channel_name = "Název kanálu"
 direct = "Soukromé zprávy"

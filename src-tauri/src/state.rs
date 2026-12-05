@@ -92,7 +92,7 @@ pub(crate) struct AppState
     //AND WHAT THEIR PING IS. emit_voice MERGES THEM, THE WAY tui/state.rs::rebuild_voice DOES.
     //THE ACTIVITY IS KEPT RATHER THAN PASSED STRAIGHT ON BECAUSE VoiceActivity ARRIVES ONLY WHILE THERE
     //IS AUDIO TO ARRIVE WITH, SO A MUTE TOGGLED IN A SILENT CALL HAS NOTHING TO REDRAW THE PANEL WITH
-    pub(crate) voice_roster: Mutex<BTreeMap<usize, String>>,
+    pub(crate) voice_roster: Mutex<BTreeMap<usize, (String, bool)>>,
     pub(crate) voice_activity: Mutex<Vec<VoiceUserInfo>>,
 
     //WHERE AN ATTACHED SHARE'S FRAMES GO. THE CRATE HANDS THEM OVER AS H.264 ACCESS UNITS AND THE PICTURE

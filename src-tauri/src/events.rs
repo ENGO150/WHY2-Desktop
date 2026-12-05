@@ -48,6 +48,7 @@ use why2_chat::
             MessageColors,
             MessageMedia,
             StoredPrivateMessage,
+            WebhookReply,
         },
     },
 };
@@ -65,9 +66,9 @@ use crate::settings::client_settings;
 //RATHER THAN PUSHES. THE TEXT IS THE FILENAME, WHICH IS WHAT THE CAPTION SAYS, AND state IS WHAT THERE
 //IS TO DO ABOUT THE PICTURE ITSELF (tui/state.rs::push_caption)
 fn caption(username: String, filename: String, message_id: u64, timestamp: Option<u64>, hash: [u8; 32], state: PictureState,
-    color: Option<u8>) -> ChatMessage
+    color: Option<u8>, webhook: bool) -> ChatMessage
 {
-    ChatMessage::new(MessageKind::User, username, filename.clone()).named(color).with_message_id(message_id).at(timestamp).picture(MessageImage
+    ChatMessage::new(MessageKind::User, username, filename.clone()).named(color).with_message_id(message_id).at(timestamp).from_webhook(webhook).picture(MessageImage
     {
         filename,
         hash: Some(picture::hex(&hash)),
@@ -178,23 +179,29 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
         },
 
         //None = EVERY PANE, Some(None) = THE LOBBY
-        ClientEvent::Message { message: text, username, id, message_id, colors, channel, timestamp, reply } =>
+        ClientEvent::Message { message: text, username, id, message_id, colors, channel, timestamp, reply, webhook } =>
         {
-            state.user_ids.lock().unwrap().insert(username.clone(), id);
-            let message = ChatMessage::new(MessageKind::User, username, text).with_id(id).with_message_id(message_id)
-                .at(timestamp).colored(colors).replying(reply);
+            let mut message = ChatMessage::new(MessageKind::User, username.clone(), text).with_message_id(message_id)
+                .at(timestamp).colored(colors).replying(reply).from_webhook(webhook);
+            if !webhook
+            {
+                state.user_ids.lock().unwrap().insert(username, id);
+                message = message.with_id(id);
+            }
 
-            say_in(app, message, channel.map(Option::unwrap_or_default));
+            let channel = if webhook { Some(String::new()) } else { channel.map(Option::unwrap_or_default) };
+            say_in(app, message, channel);
         },
 
         //A PICTURE SOMEBODY SENT, DECODED BY THE CRATE AND READY TO DRAW. IT IS A LINE THEY SAID LIKE ANY
         //OTHER - THEIR NAME AND THEIR FACE OVER IT - WITH THE PICTURE WHERE THE TEXT WOULD BE
-        ClientEvent::ImageDisplay { username, filename, message_id, timestamp, image, username_color: color, hash } =>
+        ClientEvent::ImageDisplay { username, filename, message_id, timestamp, image, username_color: color, hash, webhook } =>
         {
             match picture::encode(image, filename.clone(), Some(hash)).await
             {
-                Some(image) => say(app, ChatMessage::new(MessageKind::User, username, filename.clone())
-                    .named(color).with_message_id(message_id).at(timestamp).picture(image)),
+                Some(image) => say_in(app, ChatMessage::new(MessageKind::User, username, filename.clone())
+                    .named(color).with_message_id(message_id).at(timestamp).from_webhook(webhook).picture(image),
+                    webhook.then(String::new)),
 
                 //IT DECODED AND STILL WOULD NOT ENCODE, WHICH IS THE SAME NEWS TO EVERYBODY LOOKING AT IT
                 None => say(app, ChatMessage::error(tr!("event.image_failed", username, filename))),
@@ -204,22 +211,24 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
         //AN OFFER THE CACHE COULD NOT ANSWER. THE CAPTION GOES UP AS A LINE LIKE ANY OTHER, THE PICTURE
         //IS ASKED FOR HERE, AND THE ImageData THAT COMES BACK FILLS IT - NOBODY CHOOSES TO SEE A PICTURE
         //THAT IS BEING SENT TO THEM ANYWAY, SO THERE IS NO BUTTON ON IT
-        ClientEvent::AttachmentPending { username, filename, message_id, timestamp, hash, username_color: color } =>
+        ClientEvent::AttachmentPending { username, filename, message_id, timestamp, hash, username_color: color, webhook } =>
         {
-            say(app, caption(username, filename, message_id, timestamp, hash, PictureState::Waiting, color));
+            say_in(app, caption(username, filename, message_id, timestamp, hash, PictureState::Waiting, color, webhook),
+                webhook.then(String::new));
 
             request_picture(&state, hash).await;
         },
 
         //THE SAME LINE WITH THE BUTTON STILL ON IT: auto_show_images IS OFF, SO NOBODY ASKED FOR THIS
         //PICTURE AND NOTHING IS COMING UNTIL SOMEBODY CLICKS
-        ClientEvent::AttachmentOffer { username, filename, message_id, timestamp, hash, username_color: color } =>
+        ClientEvent::AttachmentOffer { username, filename, message_id, timestamp, hash, username_color: color, webhook } =>
         {
-            say(app, caption(username, filename, message_id, timestamp, hash, PictureState::Absent, color));
+            say_in(app, caption(username, filename, message_id, timestamp, hash, PictureState::Absent, color, webhook),
+                webhook.then(String::new));
         },
 
         //ANOTHER CHANNEL'S PICTURE, LOADED WHEN ITS PANE IS LOOKED AT
-        ClientEvent::AttachmentParked { channel, username, filename, message_id, timestamp, hash, username_color: color } =>
+        ClientEvent::AttachmentParked { channel, username, filename, message_id, timestamp, hash, username_color: color, webhook } =>
         {
             let state = match client::image::auto_show_images()
             {
@@ -227,7 +236,7 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
                 false => PictureState::Absent,
             };
 
-            say_in(app, caption(username, filename, message_id, timestamp, hash, state, color), Some(channel));
+            say_in(app, caption(username, filename, message_id, timestamp, hash, state, color, webhook), Some(channel));
         },
 
         //A VOICE MESSAGE, FILED BY CHANNEL
@@ -267,9 +276,10 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
         ClientEvent::AttachmentRequest { hash } => request_picture(&state, hash).await,
 
         //IT PASSED THE SERVER'S HEADER CHECK AND STILL WOULD NOT DECODE, SO SAY SO WHERE IT WOULD HAVE BEEN
-        ClientEvent::AttachmentPreviewUnavailable { username, filename, message_id, hash, timestamp, username_color: color } =>
+        ClientEvent::AttachmentPreviewUnavailable { username, filename, message_id, hash, timestamp, username_color: color, webhook } =>
         {
-            say(app, caption(username, filename, message_id, timestamp, hash, PictureState::Absent, color));
+            say_in(app, caption(username, filename, message_id, timestamp, hash, PictureState::Absent, color, webhook),
+                webhook.then(String::new));
         },
 
         //THE ANSWER TO A CAPTION SOMEBODY ASKED TO SEE - OR THE LACK OF ONE, WHICH THE CAPTION THEN SAYS.
@@ -346,7 +356,7 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
         ClientEvent::PrivateUploadUnavailable => popup(app, tr!("pm.recipient_unavailable")),
 
         //ONE PAGE OF THE LOBBY'S HISTORY - THE NEWEST AT LOGIN, AN OLDER ONE WHEN ASKED
-        ClientEvent::History { messages, start, more, kept, older } =>
+        ClientEvent::History { messages, start, more, kept, older, webhook_ids } =>
         {
             //A PICTURE IS LOADED WHEN IT IS LOOKED AT
             let state = match client::image::auto_show_images()
@@ -355,13 +365,17 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
                 false => PictureState::Absent,
             };
 
-            let messages = messages.into_iter().map(|StoredMessage { message_id, username, text, colors, attachment: image, timestamp, reply, hearts, edited, pinned, voice }| match (image, voice)
+            let messages = messages.into_iter().map(|StoredMessage { message_id, username, text, colors, attachment: image, timestamp, reply, hearts, edited, pinned, voice }|
             {
-                (_, Some(voice)) => ChatMessage::new(MessageKind::User, username, text).named(colors.username_color).with_message_id(message_id)
-                    .at(timestamp).spoken(&voice).hearted(hearts).pinned(pinned),
-                (Some(hash), None) => caption(username, text, message_id, timestamp, hash, state, colors.username_color).hearted(hearts).pinned(pinned),
-                (None, None) => ChatMessage::new(MessageKind::User, username, text).with_message_id(message_id).at(timestamp).colored(colors)
-                    .replying(reply).hearted(hearts).reworded(edited).pinned(pinned),
+                let webhook = webhook_ids.contains(&message_id);
+                match (image, voice)
+                {
+                    (_, Some(voice)) => ChatMessage::new(MessageKind::User, username, text).named(colors.username_color).with_message_id(message_id)
+                        .at(timestamp).from_webhook(webhook).spoken(&voice).hearted(hearts).pinned(pinned),
+                    (Some(hash), None) => caption(username, text, message_id, timestamp, hash, state, colors.username_color, webhook).hearted(hearts).pinned(pinned),
+                    (None, None) => ChatMessage::new(MessageKind::User, username, text).with_message_id(message_id).at(timestamp).from_webhook(webhook).colored(colors)
+                        .replying(reply).hearted(hearts).reworded(edited).pinned(pinned),
+                }
             }).collect::<Vec<ChatMessage>>();
 
             if !older && kept > 0 { say(app, ChatMessage::title(tr!("event.timeline"))); }
@@ -699,6 +713,32 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
             say(app, ChatMessage::plain(tr!("event.uploaded", username, filename)).from_server());
         },
 
+        ClientEvent::ServerWebhookReply { reply } =>
+        {
+            let text = match reply
+            {
+                WebhookReply::Created { id, name, url } =>
+                {
+                    say(app, ChatMessage::notice(tr!("event.webhook.created", id, name)));
+                    say(app, ChatMessage::plain(url));
+                    return;
+                },
+                WebhookReply::Removed { id, name } => tr!("event.webhook.removed", id, name),
+                WebhookReply::List { hooks } if hooks.is_empty() => tr!("event.webhook.empty"),
+                WebhookReply::List { hooks } =>
+                {
+                    let hooks = hooks.into_iter().map(|(id, name)| format!("#{id}  {name}")).collect::<Vec<_>>().join("\n");
+                    format!("{}\n{hooks}", tr!("event.webhook.list"))
+                },
+                WebhookReply::NotFound => tr!("event.webhook.not_found"),
+                WebhookReply::InvalidName => tr!("event.webhook.invalid_name", max = consts::MAX_WEBHOOK_NAME_BYTES),
+                WebhookReply::IdLimit => tr!("event.webhook.id_limit"),
+                WebhookReply::Failed => tr!("event.webhook.failed"),
+            };
+
+            say(app, ChatMessage::notice(text));
+        },
+
         ClientEvent::Muted => say(app, ChatMessage::notice(tr!("event.muted"))),
 
         ClientEvent::Deleted { message_id } => emit(app, UiEvent::Deleted { message_id: ui_message_id(message_id) }),
@@ -712,11 +752,12 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
 
         //  /pins - EVERY PINNED MESSAGE, AS A CARD IN THE PANE. THE TUI PRINTS THE SAME LIST INTO ITS
         //SCROLLBACK, SO IT ARRIVES WHOLE AND IS DRAWN WHERE IT WAS ASKED FOR
-        ClientEvent::Pins { messages } =>
+        ClientEvent::Pins { messages, webhook_ids } =>
         {
             let messages = messages.into_iter().map(|StoredMessage { message_id, username, text, colors, attachment: image, voice, .. }|
             {
-                let message = ChatMessage::new(MessageKind::User, username, text.clone()).with_message_id(message_id).colored(colors);
+                let message = ChatMessage::new(MessageKind::User, username, text.clone()).with_message_id(message_id).colored(colors)
+                    .from_webhook(webhook_ids.contains(&message_id));
 
                 //A PICTURE IS ITS FILENAME AND A CLIP HAS NO TEXT AT ALL - THE WINDOW SAYS WHAT IT IS
                 match (image, voice)
@@ -758,14 +799,24 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
         //IT IS THE TRUTH AND NOT AN ADDITION: WHAT IT CARRIES REPLACES WHAT WE HELD
         ClientEvent::VoiceRoster { clients } =>
         {
-            *state.voice_roster.lock().unwrap() = clients.into_iter().collect();
+            *state.voice_roster.lock().unwrap() = clients.into_iter().map(|(id, username, muted)| (id, (username, muted))).collect();
 
             emit_voice(app);
         },
 
-        ClientEvent::VoiceJoin { id, username } =>
+        ClientEvent::VoiceJoin { id, username, muted } =>
         {
-            state.voice_roster.lock().unwrap().insert(id, username);
+            state.voice_roster.lock().unwrap().insert(id, (username, muted));
+
+            emit_voice(app);
+        },
+
+        ClientEvent::MuteVoice { id, muted } =>
+        {
+            if let Some((_, mic_muted)) = state.voice_roster.lock().unwrap().get_mut(&id)
+            {
+                *mic_muted = muted;
+            }
 
             emit_voice(app);
         },

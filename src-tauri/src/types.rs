@@ -41,6 +41,7 @@ pub(crate) struct ChatMessage
     pub(crate) timestamp: Option<u64>,  //WHEN THE SERVER SAW IT, UNIX SECONDS
     pub(crate) username_color: Option<u8>,
     pub(crate) message_color: Option<u8>,
+    pub(crate) webhook: bool,
     pub(crate) direct: Option<DirectPeer>, //SET ON A PRIVATE MESSAGE, AND ON NOTHING ELSE
     pub(crate) image: Option<MessageImage>, //SET ON A LINE THAT IS A PICTURE, AND ON NOTHING ELSE
     pub(crate) voice: Option<MessageVoice>, //A VOICE MESSAGE
@@ -279,6 +280,7 @@ pub(crate) struct VoiceUserInfo
     pub(crate) latency: Option<u128>,
     pub(crate) local: bool, //US - THE ONE ROW WITH NO LATENCY TO SHOW, AND THE ONE /mute TAKES NO ID FOR
     pub(crate) muted: bool,
+    pub(crate) mic_muted: bool,
 }
 
 //THE WHOLE OF WHAT THE WINDOW KNOWS ABOUT THE CALL, SENT AS ONE - THE ROSTER, THE MICROPHONE AND WHETHER
@@ -521,6 +523,7 @@ impl ChatMessage
             timestamp: None,
             username_color: None,
             message_color: None,
+            webhook: false,
             direct: None,
             image: None,
             voice: None,
@@ -529,6 +532,21 @@ impl ChatMessage
             edited: false,
             pinned: false,
         }
+    }
+
+    pub(crate) fn from_webhook(mut self, webhook: bool) -> Self
+    {
+        self.webhook = webhook;
+        // WHY2 prefixes live authors for older clients. History already carries the bare name.
+        if webhook
+        {
+            if let Some(name) = self.username.strip_prefix("[Webhook] ")
+            {
+                self.username = name.to_owned();
+            }
+        }
+
+        self
     }
 
     //THE FIVE LINES NOBODY SAID, ONE PER STYLE THE TUI HAS - AND NONE OF THEM STAMPS ITSELF. WHAT IS

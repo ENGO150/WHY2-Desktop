@@ -76,13 +76,17 @@ export function PinsBox(
                     >
                         <span className="shrink-0 text-right font-mono text-[12px] leading-5 text-faint" style={{ width: `${width + 1}ch` }}>#{message.message_id}</span>
 
-                        <Avatar name={message.username} color={messageColor(config, message.username_color)} size={26} />
+                        {message.webhook
+                            ? <Icon name="link" className="h-[26px] w-[26px] shrink-0 p-1 text-accent" />
+                            : <Avatar name={message.username} color={messageColor(config, message.username_color)} size={26} />}
 
                         <span className="min-w-0 flex-1">
                             <span className="flex items-baseline gap-2">
                                 <span className="truncate text-[13.5px] font-medium" style={{ color: messageColor(config, message.username_color) }}>
                                     {message.username}
                                 </span>
+
+                                {message.webhook && <span className="shrink-0 text-[11.5px] text-accent">{t("chat.webhook")}</span>}
 
                                 {config.show_timestamps && message.timestamp !== null && (
                                     <span className="shrink-0 text-[11.5px] text-faint">{sentAt(message.timestamp, true)}</span>

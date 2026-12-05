@@ -238,7 +238,11 @@ export function Sidebar(
                                 <span className={`min-w-0 flex-1 truncate ${user.muted ? "text-faint line-through" : "text-text"}`}>{user.username}</span>
 
                                 {user.latency !== null && <span className="shrink-0 text-[11px] text-faint">{user.latency} ms</span>}
-                                {user.muted && <Icon name="mic_off" className="h-3.5 w-3.5 shrink-0 text-error" />}
+                                {(user.muted || user.mic_muted) && (
+                                    <span title={user.mic_muted ? t("side.mic_muted") : undefined}>
+                                        <Icon name="mic_off" className="h-3.5 w-3.5 shrink-0 text-error" />
+                                    </span>
+                                )}
                             </button>
                         ))}
 

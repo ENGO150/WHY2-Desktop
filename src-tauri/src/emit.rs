@@ -131,13 +131,14 @@ fn voice_rows(state: &AppState, enabled: bool) -> Vec<VoiceUserInfo>
                 latency: None,
                 local: true,
                 muted: muted(None, enabled),
+                mic_muted: false,
             },
         });
     }
 
     //EVERYBODY ELSE, IN ID ORDER (BTreeMap). A ROSTER ENTRY WE HAVE NO STREAM FOR IS STILL IN VOICE - IT
     //IS US WHO CANNOT HEAR THEM, SO IT IS DRAWN WITHOUT A PING RATHER THAN LEFT OUT
-    for (id, username) in roster.iter()
+    for (id, (username, mic_muted)) in roster.iter()
     {
         let heard = activity.iter().find(|user| !user.local && user.id == *id);
 
@@ -145,10 +146,11 @@ fn voice_rows(state: &AppState, enabled: bool) -> Vec<VoiceUserInfo>
         {
             id: *id,
             username: username.clone(),
-            speaking: heard.is_some_and(|user| user.speaking),
+            speaking: !mic_muted && heard.is_some_and(|user| user.speaking),
             latency: heard.and_then(|user| user.latency),
             local: false,
             muted: muted(Some(*id), enabled),
+            mic_muted: *mic_muted,
         });
     }
 
@@ -256,6 +258,16 @@ fn notify_icon(app: &AppHandle) -> Option<PathBuf>
 #[tauri::command]
 pub(crate) fn notify_message(app: AppHandle, key: String, title: String, body: String)
 {
+    #[cfg(voice)]
+    if key.starts_with("dm:")
+    {
+        // The sound player uses Tokio's blocking pool. This command can run on the UI thread.
+        tauri::async_runtime::spawn(async
+        {
+            why2_chat::network::voice::client::sfx::play_private_message();
+        });
+    }
+
     #[cfg(target_os = "android")]
     {
         let _ = &app;
@@ -302,6 +314,7 @@ pub(crate) fn voice_user(user: VoiceUser) -> VoiceUserInfo
     VoiceUserInfo
     {
         muted: false,
+        mic_muted: false,
         id: user.id,
         username: user.username,
         speaking: user.is_speaking,

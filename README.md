@@ -22,13 +22,16 @@ deliberately kept in step about *behaviour*.
 - **TOFU key pinning**, answered in-band: a first key is accepted from the window, a *changed* key has to
   be typed out
 - **Automatic rekeying**, and the identity check runs again each time
-- **Muting is local**: a muted user's audio *and* messages are dropped by the crate, not by the server
+- **Voice mute**: muting another user silences their audio locally. Your microphone mute status is shown in the channel’s voice roster.
 
 ### Communication
 - **Text chat** with per-channel history kept locally, grouped by speaker
 - **Direct messages** with separate conversations and input history, replies, reactions, voice notes,
   and file attachments. With server persistence enabled, conversations and unread counts survive
-  reconnects and messages can reach offline accounts.
+  reconnects and messages can reach offline accounts. Incoming messages play a PM sound when their
+  conversation is out of view. Adjust it with **Sound effect volume**.
+- **Lobby webhooks** are labeled in chat, history, and pins. Server owners can manage them with
+  `/server webhook add [name]`, `/server webhook list`, and `/server webhook remove <id>`.
 - **Channels**, which exist for exactly as long as somebody is standing in one
 - **Voice calls** — Opus, noise suppression, voice activity, input and output volume, per-user mute —
   with the channel's whole voice roster shown whether or not you are in the call
@@ -135,7 +138,7 @@ service, the audio routing and the launcher icons it does not know it needs (`sc
 
 ### The crate dependency
 
-`why2-chat` is pulled from **crates.io by version** (`2.4.1`), with a different feature set per target —
+`why2-chat` is pulled from **crates.io by version** (`2.6.2`), with a different feature set per target —
 `client_screen` is left out on Android. The version is bumped by hand when the crate publishes one. To
 build against a local checkout instead, patch it rather than editing the dependency line:
 

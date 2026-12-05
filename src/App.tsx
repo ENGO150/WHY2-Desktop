@@ -219,7 +219,7 @@ function localLine(kind: MessageKind, text: string): ChatMessage
 {
     return {
         kind, prefix: null, username: "", text, id: null, message_id: null, timestamp: null,
-        username_color: null, message_color: null, direct: null, image: null, voice: null, reply: null, hearts: [], edited: false,
+        username_color: null, message_color: null, webhook: false, direct: null, image: null, voice: null, reply: null, hearts: [], edited: false,
         pinned: false,
     };
 }
@@ -1022,7 +1022,7 @@ function App()
         const peer = message.direct;
 
         //THE SERVER BROADCASTS A CHANNEL LINE TO THE WHOLE CHANNEL, INCLUDING WHOEVER SENT IT
-        if (!peer && message.username === usernameRef.current) return;
+        if (!peer && !message.webhook && message.username === usernameRef.current) return;
 
         const reading = peer ? openDmRef.current === peer.username : openDmRef.current === null && room === currentChannelRef.current;
 
@@ -1035,7 +1035,8 @@ function App()
         const key = peer ? `dm:${peer.username}` : `channel:${room}`;
         const title = peer ? peer.username : `#${channel}`;
         const said = message.voice ? t("message.voice", { username: message.username, duration: clock(message.voice.duration) }) : message.text;
-        const body = peer || message.voice ? said : `${message.username}: ${said}`;
+        const author = message.webhook ? `${message.username} (${t("chat.webhook")})` : message.username;
+        const body = peer || message.voice ? said : `${author}: ${said}`;
 
         invoke("notify_message", { key, title, body }).catch(() => {});
     };
@@ -1047,7 +1048,8 @@ function App()
 
         const target = findMessage(panesRef.current[LOBBY] ?? [], message.reply);
 
-        return target !== null && target.username === usernameRef.current && message.username !== usernameRef.current;
+        return target !== null && !target.webhook && target.username === usernameRef.current
+            && (message.webhook || message.username !== usernameRef.current);
     };
 
     //THE COLUMN TURNS TO ONE PERSON, OR BACK TO THE CHANNEL. EITHER WAY IT IS ANOTHER PANE WITH ANOTHER
@@ -1455,7 +1457,7 @@ function App()
                     if (message.direct || here || mentions(message.text, usernameRef.current) || answersUs(message)) notifyMessage(message, channel);
 
                     //A MESSAGE IS THE PROOF THEY STOPPED
-                    if (message.kind === "user" || message.kind === "private")
+                    if (!message.webhook && (message.kind === "user" || message.kind === "private"))
                     {
                         if (!message.direct && here) stoppedTyping(message.username);
 
@@ -1501,7 +1503,7 @@ function App()
 
                     pageRef.current = { cursor: more ? start : null, pending: false };
 
-                    requestProfiles(messages.map((message) => message.username));
+                    requestProfiles(messages.filter((message) => !message.webhook).map((message) => message.username));
 
                     if (!older)
                     {
@@ -2377,13 +2379,13 @@ function App()
     const deletable = (message: ChatMessage | null) => message !== null && message.message_id !== null
         && (message.direct ? message.direct.username === openDm && message.direct.outgoing
             : message.kind === "user" && openDm === null && currentChannel === LOBBY
-                && (message.username === username || role !== "user"));
+                && ((!message.webhook && message.username === username) || role !== "user"));
 
     const deleteMessage = (message_id: number) => send(`/delete ${formatMessageId(message_id)}`);
 
     //A PINNED LINE IS A STORED LOBBY LINE WHATEVER PANE IS BEHIND ITS WINDOW
     const storedDeletable = (message: ChatMessage) => message.message_id !== null
-        && (message.username === username || role !== "user");
+        && ((!message.webhook && message.username === username) || role !== "user");
 
     // Reactions and replies use the current conversation or stored lobby.
     const reactable = (message: ChatMessage | null) => message !== null && message.message_id !== null
@@ -4533,9 +4535,9 @@ function App()
             //A LONG PAUSE STARTS A NEW RUN
             const author = `${message.kind} ${message.username} ${message.id ?? ""}`;
             const paused = last !== null && message.timestamp !== null && message.timestamp - last > RUN_GAP;
-            const grouped = author === previous && message.reply === null && !paused;
+            const grouped = !message.webhook && author === previous && message.reply === null && !paused;
 
-            previous = author;
+            previous = message.webhook ? null : author;
             if (message.timestamp !== null) last = message.timestamp;
 
             return { grouped, day: mark };
@@ -4700,7 +4702,7 @@ function App()
                 >
                     <div ref={lightboxCardRef} className="lightbox-card" onMouseDown={(event) => event.stopPropagation()}>
                         <div className="lightbox-strip flex items-center gap-2.5 py-2 pl-3 pr-2">
-                            {shownAuthor !== null && (
+                            {shownLine?.webhook ? <Icon name="link" className="h-[30px] w-[30px] shrink-0 p-1 text-white/70" /> : shownAuthor !== null && (
                                 <Avatar
                                     name={shownAuthor}
                                     color={shownAuthorColor}
@@ -4714,6 +4716,7 @@ function App()
 
                                 <div className="truncate text-[11.5px] text-white/50">
                                     {[
+                                        shownLine?.webhook ? t("chat.webhook") : null,
                                         shownLine?.timestamp != null ? sentAt(shownLine.timestamp) : null,
                                         shownImage.width > 0 ? `${shownImage.width}×${shownImage.height}` : null,
                                     ].filter(Boolean).join(" · ")}
@@ -5318,7 +5321,7 @@ function App()
                                     {editTarget && contextBar("pencil", t("chat.editing"), editTarget.text.split("\n")[0], stopEditing, t("chat.cancel_edit"))}
 
                                     {replyTo && contextBar("reply", (
-                                        <span style={{ color: nameColor(replyTo) }}>{replyTo.username}</span>
+                                        <span style={{ color: nameColor(replyTo) }}>{replyTo.username}{replyTo.webhook && ` (${t("chat.webhook")})`}</span>
                                     ), replyTo.image ? t("chat.picture") : replyTo.voice ? t("chat.voice_message") : replyTo.text.split("\n")[0],
                                         () => setReplyTo(null), t("chat.cancel_reply"))}
 

@@ -261,6 +261,17 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
     background: var(--highlight);
 }
 
+.msg.webhook-post
+{
+    box-shadow: inset 2px 0 var(--accent);
+    background-color: color-mix(in oklab, var(--accent) 5%, transparent);
+}
+
+.msg.webhook-post.mention
+{
+    background-color: var(--mention-bg, color-mix(in oklab, var(--highlight) 9%, transparent));
+}
+
 .msg.whisper
 {
     background: color-mix(in oklab, var(--accent) 7%, transparent);

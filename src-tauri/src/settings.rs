@@ -55,6 +55,7 @@ pub(crate) const AUDIO_SETTINGS: &[SettingsKey] =
     ("settings.section.audio", "settings.row.input_volume",      "input_volume",      ClientKind::Volume),
     ("settings.section.audio", "settings.row.output_volume",     "output_volume",     ClientKind::Volume),
 
+    ("settings.section.audio", "settings.row.sound_effect_volume", "sound_effect_volume", ClientKind::Volume),
     ("settings.section.audio", "settings.row.media_volume", "media_volume", ClientKind::Volume),
     ("settings.section.audio", "settings.row.media_normalisation", "media_normalisation", ClientKind::Toggle { invert: false }),
 
@@ -323,6 +324,7 @@ pub(crate) fn set_client_volume(key: String, percent: u32, app: AppHandle) -> Re
         "input_volume" => voice_options::set_input_volume(percent),
         "output_volume" => voice_options::set_output_volume(percent),
         "media_volume" => voice_options::set_media_volume(percent),
+        "sound_effect_volume" => voice_options::set_sound_effect_volume(percent),
 
         #[cfg(screen)]
         "screen_volume" => screen_options::set_screen_volume(percent),

@@ -743,7 +743,7 @@ export function renderChat(message: ChatMessage, key: number, grouped: boolean, 
     //OUR OWN PM ECHO IS OURS
     const author = message.direct?.outgoing ? username : message.username;
 
-    const own = author === username;
+    const own = !message.webhook && author === username;
 
     //PRIVATE IS ONLY NEWS OUTSIDE A CONVERSATION
     const whisper = message.kind === "private" && !dm;
@@ -767,7 +767,7 @@ export function renderChat(message: ChatMessage, key: number, grouped: boolean, 
     const target = message.reply !== null ? lines.target(message.reply) : null;
 
     //SOMEBODY ELSE NAMING OR ANSWERING US
-    const mentioned = !own && ((!message.image && mentions(message.text, username)) || target?.username === username);
+    const mentioned = !own && ((!message.image && mentions(message.text, username)) || (target && !target.webhook && target.username === username));
 
     //THE CLICK THAT ENDS A HOLD IS SWALLOWED ON THE WAY DOWN
     const swallowHeld = (event: React.MouseEvent) =>
@@ -787,35 +787,42 @@ export function renderChat(message: ChatMessage, key: number, grouped: boolean, 
             data-message-id={message.message_id ?? undefined}
             onClickCapture={holdable ? swallowHeld : undefined}
             onClick={reacts ? (event) => lines.tap(event, message) : undefined}
-            className={`group msg ${grouped ? "" : "first"} ${mentioned ? "mention" : whisper ? "whisper" : ""}`}
+            className={`group msg ${grouped ? "" : "first"} ${mentioned ? "mention" : whisper ? "whisper" : ""} ${message.webhook ? "webhook-post" : ""}`}
         >
             <div>
                 {grouped
                     ? time !== null && <div className="msg-time" title={full}>{sentAt(time, true)}</div>
-                    : (
-                        <button
-                            type="button"
-                            aria-label={t("card.of", { username: author })}
-                            onClick={(event) => people.open(author, event.currentTarget)}
-                            className="mt-0.5 block rounded-full transition hover:opacity-85"
-                        >
-                            <Avatar name={author} color={color} size={compact ? 30 : 32} src={people.avatar(author)} />
-                        </button>
-                    )}
+                    : message.webhook
+                        ? <span className="flex justify-center pt-1.5 text-accent" aria-hidden="true"><Icon name="link" className="h-5 w-5" /></span>
+                        : (
+                            <button
+                                type="button"
+                                aria-label={t("card.of", { username: author })}
+                                onClick={(event) => people.open(author, event.currentTarget)}
+                                className="mt-0.5 block rounded-full transition hover:opacity-85"
+                            >
+                                <Avatar name={author} color={color} size={compact ? 30 : 32} src={people.avatar(author)} />
+                            </button>
+                        )}
             </div>
 
             <div className="min-w-0">
                 {!grouped && (
                     <div className="flex items-baseline gap-2">
-                        <button
-                            type="button"
-                            onClick={(event) => people.open(author, event.currentTarget)}
-                            className="min-w-0 truncate text-[14px] font-semibold hover:underline"
-                            style={{ color }}
-                        >
-                            {author}
-                        </button>
+                        {message.webhook
+                            ? <span className="min-w-0 truncate text-[14px] font-semibold">{author}</span>
+                            : (
+                                <button
+                                    type="button"
+                                    onClick={(event) => people.open(author, event.currentTarget)}
+                                    className="min-w-0 truncate text-[14px] font-semibold hover:underline"
+                                    style={{ color }}
+                                >
+                                    {author}
+                                </button>
+                            )}
 
+                        {message.webhook && <span className="rounded border border-accent/40 px-1.5 text-[11px] font-medium text-accent">{t("chat.webhook")}</span>}
                         {config.show_id && message.id !== null && <span className="text-[12px] text-faint">{message.id}</span>}
                         {whisper && <span className="text-[12px] text-accent">{t("chat.private")}</span>}
                         {time !== null && <span className="shrink-0 text-[12px] text-faint" title={full}>{sentAt(time, true)}</span>}
@@ -924,7 +931,7 @@ function replyQuote(reply: number, target: ChatMessage | null, lines: Lines)
             className="mb-0.5 mt-0.5 flex w-full min-w-0 items-center gap-2 text-left text-[13px] text-muted transition-colors hover:text-text"
         >
             <Icon name="reply" className="h-3.5 w-3.5 shrink-0 -scale-x-100 text-faint" />
-            {target && <span className="shrink-0 font-medium" style={{ color: lines.nameColor(target) }}>{target.username}</span>}
+            {target && <span className="shrink-0 font-medium" style={{ color: lines.nameColor(target) }}>{target.username}{target.webhook && ` (${t("chat.webhook")})`}</span>}
             <span className="min-w-0 truncate">{text}</span>
         </button>
     );

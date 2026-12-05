@@ -79,6 +79,7 @@ picture_save_failed = "Saving the picture failed."
 
 [android]
 channel_session = "Session"
+channel_direct = "Direct messages"
 channel_messages = "Messages"
 connected = "Connected"
 connected_to = "Connected to {server}"
@@ -126,6 +127,7 @@ delete_for_good = "Delete for good"
 send_failed = "Could not send the request."
 
 [chat]
+webhook = "Webhook"
 today = "Today"
 yesterday = "Yesterday"
 private = "private"
@@ -232,6 +234,7 @@ not_set = "Not set"
 in_channel = "{username} in #{channel}"
 
 [side]
+mic_muted = "Microphone muted"
 new_channel = "New channel"
 channel_name = "Channel name"
 direct = "Direct messages"

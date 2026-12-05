@@ -38,6 +38,7 @@ import android.os.Build
 class Notifier {
   companion object {
     private const val CHANNEL = "why2.messages"
+    private const val DIRECT_CHANNEL = "why2.direct_messages"
 
     // WHERE THE LINE LANDED, CARRIED ON THE INTENT SO THE WINDOW CAN OPEN ON IT - MainActivity KEEPS IT
     // UNTIL THE PAGE ASKS (takeTarget)
@@ -48,13 +49,17 @@ class Notifier {
       try {
         val manager = context.getSystemService(NotificationManager::class.java)
 
+        val direct = key.startsWith("dm:")
+        val channel = if (direct) DIRECT_CHANNEL else CHANNEL
+
         // HIGH, BECAUSE THIS IS THE ONE THING HERE THAT IS ACTUALLY NEWS - A MESSAGE THAT ARRIVES
         // SILENTLY IN THE SHADE IS A MESSAGE FOUND TOMORROW
         // CREATED AGAIN EVERY TIME, WHICH ONLY RENAMES IT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-          manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, label.ifEmpty { "Messages" }, NotificationManager.IMPORTANCE_HIGH)
-          )
+          val notifications = NotificationChannel(channel, label.ifEmpty { "Messages" }, NotificationManager.IMPORTANCE_HIGH)
+          // The Rust client plays the PM sound at the configured volume.
+          if (direct) notifications.setSound(null, null)
+          manager.createNotificationChannel(notifications)
         }
 
         // THE ACTIVITY BY NAME AND NOT THE LAUNCHER'S OWN INTENT: A MAIN/LAUNCHER INTENT AGAINST A TASK
@@ -72,7 +77,7 @@ class Notifier {
           context, key.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val notification = Notification.Builder(context, CHANNEL)
+        val notification = Notification.Builder(context, channel)
           .setContentTitle(title)
           .setContentText(text)
           .setStyle(Notification.BigTextStyle().bigText(text))

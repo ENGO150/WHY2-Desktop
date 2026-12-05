@@ -58,6 +58,7 @@ export interface ChatMessage
     timestamp: number | null;  //WHEN THE SERVER SAW IT, UNIX SECONDS
     username_color: number | null;
     message_color: number | null;
+    webhook: boolean;
     direct: DirectPeer | null; //SET ON A PRIVATE MESSAGE, AND ON NOTHING ELSE
     image: MessageImage | null; //SET ON A LINE THAT IS A PICTURE, AND ON NOTHING ELSE
     voice: MessageVoice | null; //A VOICE MESSAGE
@@ -223,7 +224,7 @@ export interface OfflineUser
 }
 
 //THE NAME OF THE SET A PARAMETER ACCEPTS - "free" IS EVERYTHING ELSE, AND HAS NOTHING TO OFFER
-export type ArgValues = "free" | "colors" | "paths" | "images" | "monitors" | "roles" | "bools";
+export type ArgValues = "free" | "colors" | "paths" | "images" | "monitors" | "roles" | "bools" | "webhook_actions";
 
 export interface CommandArgInfo
 {
@@ -320,6 +321,7 @@ export interface VoiceUser
     latency: number | null;
     local: boolean; //US - THE ONE ROW WITH NO LATENCY TO SHOW
     muted: boolean;
+    mic_muted: boolean;
 }
 
 //THE WHOLE OF WHAT THE WINDOW KNOWS ABOUT THE CALL. THE THREE MOVE INDEPENDENTLY, AND A PANEL DRAWN
