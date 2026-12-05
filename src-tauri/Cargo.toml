@@ -119,6 +119,10 @@ tauri-plugin-fs = "2"
 jni = "0.22"
 
 
+[patch.crates-io]
+# ratatui-image 12.0.0 enables POSIX shared memory on Android, where rustix does not expose it.
+ratatui-image = { path = "vendor/ratatui-image" }
+
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1
