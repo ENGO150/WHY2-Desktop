@@ -16,8 +16,6 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-use std::sync::atomic::Ordering;
-
 #[cfg(screen)]
 use tokio::sync::mpsc;
 
@@ -136,6 +134,7 @@ pub(crate) fn write_rgb(yuv: &openh264::decoder::DecodedYUV, step: usize, rgb: &
 pub(crate) fn screen_frames(app: &AppHandle, mut frames: mpsc::UnboundedReceiver<Vec<u8>>)
 {
     let mut decoder: Option<Decoder> = None;
+    let mut decoder_channel = None;
     let mut rgb: Vec<u8> = Vec::new();
     let mut said = false; //A DECODER THAT WILL NOT START IS WORTH SAYING ONCE, NOT THIRTY TIMES A SECOND
 
@@ -145,17 +144,23 @@ pub(crate) fn screen_frames(app: &AppHandle, mut frames: mpsc::UnboundedReceiver
 
         //NOBODY IS WATCHING (OR THE PANE HAS NOT ASKED FOR THE FRAMES YET) - THIS ONE IS DROPPED RATHER
         //THAN QUEUED, SINCE A PICTURE NOBODY SEES IS WORTH NOTHING A SECOND LATER
-        let Some(channel) = state.screen_channel.lock().unwrap().clone() else
+        let Some((channel, decode)) = state.screen_channel.lock().unwrap().clone() else
         {
             //AND THE NEXT WATCHER STARTS FROM THEIR OWN KEYFRAME, NOT HALFWAY THROUGH SOMEBODY ELSE'S
             decoder = None;
             continue;
         };
 
-        if !state.screen_decode.load(Ordering::Relaxed)
+        if !decode
         {
             channel.send(InvokeResponseBody::Raw(frame)).ok();
             continue;
+        }
+
+        if decoder_channel != Some(channel.id())
+        {
+            decoder = None;
+            decoder_channel = Some(channel.id());
         }
 
         //WHATEVER ELSE HAS PILED UP WHILE THE LAST ONE WAS BEING DECODED COMES ALONG NOW: EVERY FRAME HAS
@@ -215,9 +220,7 @@ pub(crate) fn screen_frames(app: &AppHandle, mut frames: mpsc::UnboundedReceiver
 #[tauri::command]
 pub(crate) fn watch_frames(channel: Channel<InvokeResponseBody>, decode: bool, state: State<'_, AppState>)
 {
-    state.screen_decode.store(decode, Ordering::Relaxed);
-
-    *state.screen_channel.lock().unwrap() = Some(channel);
+    *state.screen_channel.lock().unwrap() = Some((channel, decode));
 }
 
 //AND SAYS SO WHEN IT HAS STOPPED LOOKING - THE FRAMES ARE DROPPED FROM THEN ON RATHER THAN QUEUED

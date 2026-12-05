@@ -98,8 +98,7 @@ pub(crate) struct AppState
     //WHERE AN ATTACHED SHARE'S FRAMES GO. THE CRATE HANDS THEM OVER AS H.264 ACCESS UNITS AND THE PICTURE
     //LANDS IN THE CHAT WINDOW RATHER THAN IN A WINDOW OF THE CRATE'S OWN - EITHER DECODED BY THE WEBVIEW,
     //OR, WHERE IT HAS NO DECODER, DECODED HERE AND SENT ON AS JPEG
-    pub(crate) screen_channel: Mutex<Option<Channel<InvokeResponseBody>>>,
-    pub(crate) screen_decode: AtomicBool,
+    pub(crate) screen_channel: Mutex<Option<(Channel<InvokeResponseBody>, bool)>>,
 
     //PICTURES WAITING FOR THE SERVER, AND THE ONES ASKED
     pub(crate) image_queue: Mutex<VecDeque<[u8; 32]>>,

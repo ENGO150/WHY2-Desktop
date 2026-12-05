@@ -3551,78 +3551,108 @@ function App()
             context.drawImage(source, 0, 0, sourceWidth, sourceHeight, 0, 0, drawnWidth, drawnHeight);
         };
 
-        const channel = new Channel<ArrayBuffer>();
+        const closeDecoder = () =>
+        {
+            if (decoder && decoder.state !== "closed") decoder.close();
+            decoder = null;
+        };
 
-        //NOTHING IS DRAWN UNTIL IT IS KNOWN WHAT IS COMING - THE FIRST FRAMES ARE DROPPED, AND THE SHARE
-        //FORCES A KEYFRAME EVERY COUPLE OF SECONDS ANYWAY
-        channel.onmessage = () => {};
+        const watchFrames = (channel: Channel<ArrayBuffer>, decode: boolean) =>
+        {
+            void invoke("watch_frames", { channel, decode }).catch((error: unknown) =>
+            {
+                if (live) setViewerError(String(error));
+            });
+        };
+
+        let bridging = false;
+
+        const watchThroughBridge = () =>
+        {
+            if (!live || bridging) return;
+
+            bridging = true;
+            closeDecoder();
+            setDecoding("bridge");
+
+            // USE A NEW CHANNEL SO QUEUED H.264 PACKETS CAN NEVER REACH THE JPEG HANDLER.
+            const channel = new Channel<ArrayBuffer>();
+            channel.onmessage = (data) =>
+            {
+                if (!live || drawing) return;
+
+                drawing = true;
+                createImageBitmap(new Blob([data], { type: "image/jpeg" }))
+                    .then((bitmap) =>
+                    {
+                        try { if (live) paint(bitmap, bitmap.width, bitmap.height); }
+                        finally { bitmap.close(); }
+                    })
+                    .catch(() => {})
+                    .finally(() => { drawing = false; });
+            };
+
+            watchFrames(channel, true);
+        };
 
         void (async () =>
         {
             const config = await h264Config();
 
             if (!live) return;
+            if (!config) return watchThroughBridge();
 
-            setDecoding(config ? "webview" : "bridge");
-
-            if (config)
+            // WebCodecs can report H.264 support even when its decoder fails on the stream.
+            try
             {
                 decoder = new VideoDecoder(
                 {
                     output: (frame) =>
                     {
-                        //THE VISIBLE RECTANGLE FIRST, AND THE DISPLAY SIZE ONLY WHERE THERE IS NONE: THE
-                        //CODED FRAME IS PADDED OUT TO WHOLE MACROBLOCKS, AND THE PADDING IS NOT PICTURE
-                        const rect = frame.visibleRect;
-
-                        paint(frame, rect?.width ?? frame.displayWidth, rect?.height ?? frame.displayHeight);
-                        frame.close();
+                        try
+                        {
+                            const rect = frame.visibleRect;
+                            if (live && !bridging) paint(frame, rect?.width ?? frame.displayWidth, rect?.height ?? frame.displayHeight);
+                        }
+                        finally { frame.close(); }
                     },
-
-                    error: (error) => { if (live) setViewerError(String(error)); },
+                    error: watchThroughBridge,
                 });
 
                 decoder.configure(config);
-
-                channel.onmessage = (data) =>
-                {
-                    if (!live || !decoder || decoder.state !== "configured") return;
-
-                    const bytes = new Uint8Array(data);
-                    const key = isKeyFrame(bytes);
-
-                    //A DELTA FRAME BEFORE THE FIRST KEY ONE IS PREDICTED FROM A PICTURE NOBODY HAS
-                    if (!started && !key) return;
-
-                    started = true;
-
-                    decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: stamp, data: bytes }));
-
-                    stamp += 33333;
-                };
             }
-            else
+            catch
             {
-                channel.onmessage = (data) =>
-                {
-                    if (!live || drawing) return;
-
-                    drawing = true;
-
-                    createImageBitmap(new Blob([data], { type: "image/jpeg" }))
-                        .then((bitmap) =>
-                        {
-                            if (live) paint(bitmap, bitmap.width, bitmap.height);
-
-                            bitmap.close();
-                        })
-                        .catch(() => {})
-                        .finally(() => { drawing = false; });
-                };
+                watchThroughBridge();
+                return;
             }
 
-            await invoke("watch_frames", { channel, decode: config === null })
-                .catch((error: unknown) => setViewerError(String(error)));
+            if (bridging) return;
+
+            setDecoding("webview");
+
+            const channel = new Channel<ArrayBuffer>();
+            channel.onmessage = (data) =>
+            {
+                if (!live || !decoder || decoder.state !== "configured") return;
+
+                const bytes = new Uint8Array(data);
+                const key = isKeyFrame(bytes);
+
+                //A DELTA FRAME BEFORE THE FIRST KEY ONE IS PREDICTED FROM A PICTURE NOBODY HAS
+                if (!started && !key) return;
+
+                started = true;
+
+                try
+                {
+                    decoder.decode(new EncodedVideoChunk({ type: key ? "key" : "delta", timestamp: stamp, data: bytes }));
+                    stamp += 33333;
+                }
+                catch { watchThroughBridge(); }
+            };
+
+            watchFrames(channel, false);
         })();
 
         return () =>
@@ -3634,7 +3664,7 @@ function App()
             setDecoding("");
             invoke("drop_frames").catch(() => {});
 
-            if (decoder && decoder.state !== "closed") decoder.close();
+            closeDecoder();
         };
     }, [watching]);
 

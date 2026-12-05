@@ -175,7 +175,6 @@ pub fn run()
             voice_roster: Mutex::new(BTreeMap::new()),
             voice_activity: Mutex::new(Vec::new()),
             screen_channel: Mutex::new(None),
-            screen_decode: AtomicBool::new(false),
             image_queue: Mutex::new(VecDeque::new()),
             image_fetching: Mutex::new(Vec::new()),
             profile_queue: Mutex::new(VecDeque::new()),
