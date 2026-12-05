@@ -8695,7 +8695,7 @@ dependencies = [
 
 [[package]]
 name = "why2-desktop"
-version = "1.4.1"
+version = "1.4.2"
 dependencies = [
  "audiopus",
  "base64 0.23.1",
