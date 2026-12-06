@@ -367,7 +367,7 @@ function CredentialRow(
 //OUR OWN PROFILE, EDITABLE
 export function ProfileEditor(
 {
-    username, profile, avatar, color, colors, nameColor, messageColor, pickColor, uploading, narrow, save, rename, pickAvatar, dropAvatar, close,
+    username, profile, avatar, color, colors, nameColor, messageColor, pickColor, uploading, narrow, save, rename, changePassword, pickAvatar, dropAvatar, close,
 }: {
     username: string;
     profile: ProfileInfo | null;
@@ -381,6 +381,7 @@ export function ProfileEditor(
     narrow: boolean;
     save: ((fields: ProfileFields) => Promise<unknown>) | null;
     rename: ((name: string) => Promise<void>) | null;
+    changePassword: ((current: string, password: string) => Promise<void>) | null;
     pickAvatar: () => void;
     dropAvatar: () => void;
     close: () => void;
@@ -392,6 +393,8 @@ export function ProfileEditor(
     const [savingCredentials, setSavingCredentials] = useState(false);
     const [nameDraft, setNameDraft] = useState<string | null>(null);
     const [renameError, setRenameError] = useState("");
+    const [passwordDraft, setPasswordDraft] = useState<{ current: string; new: string; confirm: string } | null>(null);
+    const [passwordError, setPasswordError] = useState("");
     const cardRef = useRef<HTMLDivElement>(null);
     const previousUsername = useRef(username);
 
@@ -417,8 +420,12 @@ export function ProfileEditor(
     const name = (nameDraft ?? username).trim();
     const nameChanged = rename !== null && name !== username;
     const badName = nameChanged && (!name || /\s/u.test(name));
+    const passwordChanged = passwordDraft !== null && Object.values(passwordDraft).some(Boolean);
+    const passwordMismatch = !!passwordDraft?.confirm && passwordDraft.new !== passwordDraft.confirm;
+    const badPassword = passwordChanged && (Object.values(passwordDraft).some((value) => !value) || passwordMismatch);
     const busy = saving || savingCredentials;
-    const cannotSave = (!changed && !nameChanged) || badName || badWebsite || busy || (nameChanged && uploading);
+    const cannotSave = (!changed && !nameChanged && !passwordChanged) ||
+        badName || badPassword || badWebsite || busy || (nameChanged && uploading);
 
     const submit = async (event: React.FormEvent) =>
     {
@@ -426,19 +433,40 @@ export function ProfileEditor(
 
         if (cannotSave) return;
 
-        if (rename && nameChanged)
+        if (nameChanged || passwordChanged)
         {
-            setRenameError("");
             setSavingCredentials(true);
             try
             {
-                await rename(name);
-                setNameDraft(null);
-            }
-            catch (error)
-            {
-                setRenameError(error instanceof Error ? error.message : String(error));
-                return;
+                if (rename && nameChanged)
+                {
+                    setRenameError("");
+                    try
+                    {
+                        await rename(name);
+                        setNameDraft(null);
+                    }
+                    catch (error)
+                    {
+                        setRenameError(error instanceof Error ? error.message : String(error));
+                        return;
+                    }
+                }
+
+                if (changePassword && passwordChanged)
+                {
+                    setPasswordError("");
+                    try
+                    {
+                        await changePassword(passwordDraft.current, passwordDraft.new);
+                        setPasswordDraft(null);
+                    }
+                    catch (error)
+                    {
+                        setPasswordError(error instanceof Error ? error.message : String(error));
+                        return;
+                    }
+                }
             }
             finally
             {
@@ -483,8 +511,8 @@ export function ProfileEditor(
                     </div>
                 </div>}
 
-                {rename && <div className="mt-5 flex flex-col gap-3">
-                    <CredentialRow
+                {(rename || changePassword) && <div className="mt-5 flex flex-col gap-3">
+                    {rename && <CredentialRow
                         label={t("login.label.username")}
                         value={username}
                         editLabel={t("acct.rename")}
@@ -516,7 +544,44 @@ export function ProfileEditor(
                                 {badName ? t("acct.invalid_username") : renameError}
                             </span>
                         )}
-                    </CredentialRow>
+                    </CredentialRow>}
+
+                    {changePassword && <CredentialRow
+                        label={t("login.label.password")}
+                        editLabel={t("account.title.passwd")}
+                        expanded={passwordDraft !== null}
+                        disabled={busy}
+                        toggle={() =>
+                        {
+                            setPasswordDraft(passwordDraft === null ? { current: "", new: "", confirm: "" } : null);
+                            setPasswordError("");
+                        }}
+                    >
+                        {passwordDraft && (["current", "new", "confirm"] as const).map((field) => (
+                            <input
+                                key={field}
+                                type="password"
+                                autoComplete={field === "current" ? "current-password" : "new-password"}
+                                aria-label={t(`account.label.${field}`)}
+                                placeholder={t(`account.label.${field}`)}
+                                value={passwordDraft[field]}
+                                onChange={(event) =>
+                                {
+                                    setPasswordDraft({ ...passwordDraft, [field]: event.currentTarget.value });
+                                    setPasswordError("");
+                                }}
+                                className={`field ${field === "confirm" && passwordMismatch ? "border-error" : ""}`}
+                                aria-invalid={field === "confirm" && passwordMismatch}
+                                autoFocus={field === "current"}
+                                disabled={busy}
+                            />
+                        ))}
+                        {(passwordMismatch || passwordError) && (
+                            <span role="alert" className="px-1 text-[12.5px] text-error">
+                                {passwordMismatch ? t("account.mismatch") : passwordError}
+                            </span>
+                        )}
+                    </CredentialRow>}
                 </div>}
 
                 {save && colors.length > 0 && (

@@ -498,8 +498,7 @@ function App()
     //AND WHAT ACTUALLY GOT US IN, WHICHEVER OF THE TWO IT CAME FROM - THAT IS WHAT IS WORTH REMEMBERING
     const typedRef = useRef({ username: "", password: "" });
 
-    //THE PASSWORD AN /account passwd SENT, UNTIL IT IS ANSWERED
-    const passwdRef = useRef<string | null>(null);
+    const passwordPending = useRef<{ password: string; resolve: () => void; reject: (error: Error) => void } | null>(null);
     const renamePending = useRef<{ resolve: () => void; reject: (error: Error) => void } | null>(null);
 
     //WHAT THE SERVER CALLS ITSELF, WHERE TO GO ONCE THIS SOCKET IS GONE, AND WHETHER ANYTHING HAS BEEN
@@ -1213,6 +1212,8 @@ function App()
         setPins(null);
         setProfiles({});
         setAvatars({});
+        passwordPending.current?.reject(new Error(reason));
+        passwordPending.current = null;
         renamePending.current?.reject(new Error(reason));
         renamePending.current = null;
         setProfilesOff(false);
@@ -1901,26 +1902,24 @@ function App()
 
                 case "passwd":
                 {
+                    const pending = passwordPending.current;
+                    passwordPending.current = null;
+                    if (!pending) break;
                     if (!payload.data.ok)
                     {
-                        refuseAccount(t("event.password_refused"));
+                        pending.reject(new Error(t("event.password_refused")));
                         break;
                     }
 
-                    //THE STORED PASSWORD FOLLOWS
+                    typedRef.current.password = pending.password;
                     const entry = entryRef.current;
-                    const changed = passwdRef.current;
-
-                    if (entry?.password && changed)
+                    if (entry?.password)
                     {
-                        entryRef.current = { ...entry, password: changed };
-                        typedRef.current.password = changed;
-
+                        entryRef.current = { ...entry, password: pending.password };
                         invoke<StoredServer[]>("save_server", { server: entryRef.current }).then(setServers).catch(console.error);
                     }
 
-                    passwdRef.current = null;
-                    setAccount(null);
+                    pending.resolve();
                     break;
                 }
 
@@ -2767,8 +2766,6 @@ function App()
 
     const refuseAccount = (error: string) =>
     {
-        passwdRef.current = null;
-
         if (!openAccountRef.current) { setPopupMessage(error); return; }
 
         setAccount((box) => box && { ...box, busy: false, error, round: box.round + 1 });
@@ -2779,8 +2776,15 @@ function App()
     {
         if (!account) return;
 
-        passwdRef.current = newPassword;
         setAccount({ ...account, busy: true, error: "" });
+        if (account.action === "passwd" && newPassword !== null)
+        {
+            changePassword(password, newPassword)
+                .then(() => setAccount((box) => box?.action === "passwd" ? null : box))
+                .catch((error: Error) =>
+                    setAccount((box) => box?.action === "passwd" ? { ...box, busy: false, error: error.message, round: box.round + 1 } : box));
+            return;
+        }
 
         invoke("account_request", { action: account.action, password, newPassword }).catch((error: unknown) =>
             setAccount((box) => box && { ...box, busy: false, error: String(error) || t("acct.send_failed") }));
@@ -5036,6 +5040,24 @@ function App()
         invoke("save_profile", { profile: { username: usernameRef.current, avatar: null, ...fields } })
             .catch((error: unknown) => { setPopupMessage(String(error)); throw error; });
 
+    const changePassword = (current: string, password: string) => new Promise<void>((resolve, reject) =>
+    {
+        if (passwordPending.current)
+        {
+            reject(new Error(t("login.waiting")));
+            return;
+        }
+
+        const pending = { password, resolve, reject };
+        passwordPending.current = pending;
+        invoke("account_request", { action: "passwd", password: current, newPassword: password }).catch((error: unknown) =>
+        {
+            if (passwordPending.current !== pending) return;
+            passwordPending.current = null;
+            reject(new Error(String(error) || t("acct.send_failed")));
+        });
+    });
+
     const renameAccount = (name: string) => new Promise<void>((resolve, reject) =>
     {
         if (renamePending.current)
@@ -5095,6 +5117,7 @@ function App()
             narrow={narrow}
             save={profilesOff ? null : saveProfile}
             rename={hasAccount ? renameAccount : null}
+            changePassword={hasAccount ? changePassword : null}
             pickAvatar={pickAvatar}
             dropAvatar={() => { invoke("set_avatar", { path: null }).catch((error: unknown) => setPopupMessage(String(error))); }}
             close={closeEditor}
