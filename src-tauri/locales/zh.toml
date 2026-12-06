@@ -89,6 +89,8 @@ replace = "替换密钥"
 trust = "信任"
 
 [acct]
+rename = "更改用户名"
+invalid_username = "请输入不含空格的新用户名。"
 delete_warning = "此操作无法撤销。再按一次以确认。"
 delete_for_good = "永久删除"
 send_failed = "无法发送请求。"

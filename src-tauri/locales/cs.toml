@@ -117,6 +117,8 @@ replace = "Nahradit klíč"
 trust = "Důvěřovat"
 
 [acct]
+rename = "Změnit uživatelské jméno"
+invalid_username = "Zadejte nové uživatelské jméno bez mezer."
 delete_warning = "Tuto akci nelze vrátit. Stiskněte znovu pro potvrzení."
 delete_for_good = "Smazat natrvalo"
 send_failed = "Požadavek se nepodařilo odeslat."

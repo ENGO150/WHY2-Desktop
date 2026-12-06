@@ -89,6 +89,8 @@ replace = "키 교체"
 trust = "신뢰"
 
 [acct]
+rename = "사용자 이름 변경"
+invalid_username = "공백 없이 새 사용자 이름을 입력하세요."
 delete_warning = "되돌릴 수 없습니다. 확인하려면 한 번 더 누르세요."
 delete_for_good = "영구 삭제"
 send_failed = "요청을 보내지 못했습니다."

@@ -89,6 +89,8 @@ replace = "鍵を置き換える"
 trust = "信頼する"
 
 [acct]
+rename = "ユーザー名を変更"
+invalid_username = "空白を含まない新しいユーザー名を入力してください。"
 delete_warning = "元に戻せません。もう一度押して確定します。"
 delete_for_good = "完全に削除"
 send_failed = "リクエストを送信できませんでした。"

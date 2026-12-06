@@ -89,6 +89,8 @@ replace = "Nahradiť kľúč"
 trust = "Dôverovať"
 
 [acct]
+rename = "Zmeniť používateľské meno"
+invalid_username = "Zadajte nové používateľské meno bez medzier."
 delete_warning = "Túto akciu nemožno vrátiť. Stlačte znova na potvrdenie."
 delete_for_good = "Zmazať natrvalo"
 send_failed = "Požiadavku sa nepodarilo odoslať."

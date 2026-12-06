@@ -89,6 +89,8 @@ replace = "Sleutel vervangen"
 trust = "Vertrouwen"
 
 [acct]
+rename = "Gebruikersnaam wijzigen"
+invalid_username = "Voer een nieuwe gebruikersnaam zonder spaties in."
 delete_warning = "Dit kan niet ongedaan worden gemaakt. Druk nogmaals om te bevestigen."
 delete_for_good = "Definitief verwijderen"
 send_failed = "Het verzoek kon niet worden verzonden."

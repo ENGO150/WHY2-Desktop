@@ -500,6 +500,7 @@ function App()
 
     //THE PASSWORD AN /account passwd SENT, UNTIL IT IS ANSWERED
     const passwdRef = useRef<string | null>(null);
+    const renamePending = useRef<{ resolve: () => void; reject: (error: Error) => void } | null>(null);
 
     //WHAT THE SERVER CALLS ITSELF, WHERE TO GO ONCE THIS SOCKET IS GONE, AND WHETHER ANYTHING HAS BEEN
     //DIALLED AT ALL - THE LIST IS READ ONCE AT STARTUP, AND StrictMode READS IT TWICE
@@ -929,6 +930,76 @@ function App()
         setDirectUnread(counts);
     };
 
+    const renameUser = (previous: string, name: string) =>
+    {
+        if (previous === name) return;
+
+        stoppedTyping(previous);
+        askedRef.current.delete(previous);
+        setProfiles((profiles) =>
+        {
+            if (!Object.prototype.hasOwnProperty.call(profiles, previous)) return profiles;
+            const next = { ...profiles, [name]: { ...profiles[previous], username: name } };
+            delete next[previous];
+            return next;
+        });
+        setCard((card) => card?.username === previous ? { ...card, username: name } : card);
+        setWatching((watching) => watching === previous ? name : watching);
+
+        if (openDmRef.current === previous)
+        {
+            openDmRef.current = name;
+            setOpenDm(name);
+        }
+        setDms((peers) => [...new Set(peers.map((peer) => peer === previous ? name : peer))]);
+
+        const stored = storedUnread.current.get(previous);
+        if (stored) storedUnread.current.set(name, stored);
+        storedUnread.current.delete(previous);
+        const live = liveUnread.current.get(previous);
+        if (live) liveUnread.current.set(name, new Set([...(liveUnread.current.get(name) ?? []), ...live]));
+        liveUnread.current.delete(previous);
+        readPending.current.delete(previous);
+        refreshDirectUnread();
+
+        const renameMessage = (message: ChatMessage): ChatMessage =>
+        {
+            const author = !message.webhook && message.username === previous;
+            const peer = message.direct?.username === previous ? { ...message.direct, username: name } : message.direct;
+            const hearts = message.hearts.includes(previous)
+                ? [...new Set(message.hearts.map((heart) => heart === previous ? name : heart))]
+                : message.hearts;
+
+            if (!author && peer === message.direct && hearts === message.hearts) return message;
+            return { ...message, username: author ? name : message.username, direct: peer, hearts };
+        };
+        setReplyTo((message) => message && renameMessage(message));
+        setPaneByChannel((panes) =>
+        {
+            const next = { ...panes };
+            const oldKey = directPane(previous);
+            const newKey = directPane(name);
+            if (next[oldKey])
+            {
+                const pane = next[newKey] ?? [];
+                const ids = new Set(pane.flatMap((entry) => entry.entry === "message" ? [entry.message.message_id] : []));
+                next[newKey] = [...next[oldKey].filter((entry) => entry.entry !== "message" || !ids.has(entry.message.message_id)), ...pane];
+                delete next[oldKey];
+            }
+
+            for (const [key, pane] of Object.entries(next))
+            {
+                next[key] = pane.map((entry) =>
+                {
+                    if (entry.entry !== "message") return entry;
+                    const message = renameMessage(entry.message);
+                    return message === entry.message ? entry : { ...entry, message };
+                });
+            }
+            return next;
+        });
+    };
+
     const readVisibleDirect = () =>
     {
         const peer = openDmRef.current;
@@ -1142,6 +1213,8 @@ function App()
         setPins(null);
         setProfiles({});
         setAvatars({});
+        renamePending.current?.reject(new Error(reason));
+        renamePending.current = null;
         setProfilesOff(false);
         setCard(null);
         setEditing(false);
@@ -1257,7 +1330,7 @@ function App()
         entryRef.current = saved;
 
         setDialing(saved);
-        invoke<StoredServer[]>("save_server", { server: saved }).then(setServers).catch(console.error);
+        return invoke<StoredServer[]>("save_server", { server: saved }).then(setServers).catch(console.error);
     };
 
     //AN ANSWER WE ALREADY HAVE GOES BACK DOWN THE PATH THE TYPED ONE WOULD HAVE, AND IS CONSUMED ON THE
@@ -1814,7 +1887,15 @@ function App()
                 {
                     setFiles(null);
                     setPins(null);
-                    setAccount({ action: payload.data.action, busy: false, error: "", round: 0 });
+                    const { action } = payload.data;
+                    if (action === "rename")
+                    {
+                        setCard(null);
+                        setDrawer(null);
+                        setEditing(true);
+                        invoke("request_profiles", { usernames: [usernameRef.current], first: true }).catch(console.error);
+                    }
+                    else setAccount({ action, busy: false, error: "", round: 0 });
                     break;
                 }
 
@@ -1840,6 +1921,44 @@ function App()
 
                     passwdRef.current = null;
                     setAccount(null);
+                    break;
+                }
+
+                case "account_rename_result":
+                {
+                    const { username: name } = payload.data;
+                    const pending = renamePending.current;
+                    renamePending.current = null;
+                    if (name === null)
+                    {
+                        const error = t("event.account_rename_refused");
+                        if (pending) pending.reject(new Error(error));
+                        else setPopupMessage(error);
+                        break;
+                    }
+
+                    renameUser(usernameRef.current, name);
+                    usernameRef.current = name;
+                    setUsername(name);
+                    setUsers((roster) => sortRoster(roster, name));
+                    typedRef.current.username = name;
+                    const saved = rememberServer();
+                    if (pending)
+                    {
+                        const session = chatSession.current;
+                        void Promise.resolve(saved).then(() =>
+                        {
+                            if (chatSession.current === session) pending.resolve();
+                            else pending.reject(new Error(t("acct.send_failed")));
+                        });
+                    }
+                    break;
+                }
+
+                case "user_renamed":
+                {
+                    const { previous, username: name } = payload.data;
+                    if (previous !== usernameRef.current) renameUser(previous, name);
                     break;
                 }
 
@@ -4888,7 +5007,7 @@ function App()
             message={!cardOwn
                 ? () => { setCard(null); setDrawer(null); showDirect({ username: card.username }); }
                 : null}
-            edit={cardOwn && !profilesOff ? () => { setCard(null); setDrawer(null); setEditing(true); } : null}
+            edit={cardOwn && (!profilesOff || hasAccount) ? () => { setCard(null); setDrawer(null); setEditing(true); } : null}
             close={() =>
             {
                 closedCardRef.current = { username: card.username, at: performance.now() };
@@ -4914,8 +5033,26 @@ function App()
     };
 
     const saveProfile = (fields: ProfileFields) =>
-        invoke("save_profile", { profile: { username, avatar: null, ...fields } })
+        invoke("save_profile", { profile: { username: usernameRef.current, avatar: null, ...fields } })
             .catch((error: unknown) => { setPopupMessage(String(error)); throw error; });
+
+    const renameAccount = (name: string) => new Promise<void>((resolve, reject) =>
+    {
+        if (renamePending.current)
+        {
+            reject(new Error(t("login.waiting")));
+            return;
+        }
+
+        const pending = { resolve, reject };
+        renamePending.current = pending;
+        invoke("account_request", { action: "rename", password: "", username: name }).catch((error: unknown) =>
+        {
+            if (renamePending.current !== pending) return;
+            renamePending.current = null;
+            reject(new Error(String(error) || t("acct.send_failed")));
+        });
+    });
 
     //ASKED ONCE, WHEN THE EDITOR OR OUR SETTINGS FIRST OPEN
     const ownSettings = settings !== null && !settings.server;
@@ -4956,7 +5093,8 @@ function App()
             pickColor={pickColor}
             uploading={uploadingAvatar}
             narrow={narrow}
-            save={saveProfile}
+            save={profilesOff ? null : saveProfile}
+            rename={hasAccount ? renameAccount : null}
             pickAvatar={pickAvatar}
             dropAvatar={() => { invoke("set_avatar", { path: null }).catch((error: unknown) => setPopupMessage(String(error))); }}
             close={closeEditor}
@@ -5012,7 +5150,7 @@ function App()
 
     const accountBox = account && (
         <AccountDialog
-            key={account.round}
+            key={`${account.action}:${account.round}`}
             box={account}
             cardRef={accountRef}
             narrow={narrow}

@@ -89,6 +89,8 @@ replace = "Substituir chave"
 trust = "Confiar"
 
 [acct]
+rename = "Alterar nome de usuário"
+invalid_username = "Digite um novo nome de usuário sem espaços."
 delete_warning = "Isso não pode ser desfeito. Pressione de novo para confirmar."
 delete_for_good = "Excluir para sempre"
 send_failed = "Não foi possível enviar a solicitação."

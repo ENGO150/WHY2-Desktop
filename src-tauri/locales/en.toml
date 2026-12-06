@@ -122,6 +122,8 @@ replace = "Replace key"
 trust = "Trust"
 
 [acct]
+rename = "Change username"
+invalid_username = "Enter a new username without spaces."
 delete_warning = "This cannot be undone. Press again to confirm."
 delete_for_good = "Delete for good"
 send_failed = "Could not send the request."

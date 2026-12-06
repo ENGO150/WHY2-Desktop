@@ -43,7 +43,7 @@ export interface IconSource
 }
 
 //WHAT AN /account FORM DOES
-export type AccountAction = "passwd" | "delete";
+export type AccountAction = "passwd" | "rename" | "delete";
 
 export type MessageKind = "user" | "private" | "plain" | "system" | "notice" | "ok" | "error" | "title";
 
@@ -478,6 +478,8 @@ export type BridgeEvent =
     | { event: "open_settings"; data?: null }
     | { event: "open_account"; data: { action: AccountAction } }
     | { event: "passwd"; data: { ok: boolean } }
+    | { event: "account_rename_result"; data: { username: string | null } }
+    | { event: "user_renamed"; data: { previous: string; username: string } }
     | { event: "account_deleted"; data: { ok: boolean } }
     | { event: "client_settings"; data: { settings: ClientSetting[] } }
     | { event: "voice"; data: { voice: VoiceState } }

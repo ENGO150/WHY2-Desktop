@@ -25,14 +25,14 @@ import { t } from "./i18n";
 //AN OPEN /account FORM
 export interface AccountBox
 {
-    action: AccountAction;
+    action: Exclude<AccountAction, "rename">;
     busy: boolean;
     error: string;
     round: number; //BUMPED ON A REFUSAL, WHICH EMPTIES THE FIELDS
 }
 
 //THE FIELDS PER ACTION, AS IN tui/account.rs
-const FIELDS: Record<AccountAction, string[]> =
+const FIELDS: Record<AccountBox["action"], string[]> =
 {
     passwd: ["current", "new", "confirm"],
     delete: ["current"],
@@ -51,8 +51,9 @@ export function AccountDialog(
 })
 {
     const fieldKeys = FIELDS[box.action];
-    const labels = fieldKeys.map((key) => t(`account.label.${key}`));
     const deleting = box.action === "delete";
+    const title = t(`account.title.${box.action}`);
+    const labels = fieldKeys.map((key) => t(`account.label.${key}`));
 
     const [fields, setFields] = useState(() => labels.map(() => ""));
     const [armed, setArmed] = useState(false);
@@ -79,7 +80,7 @@ export function AccountDialog(
             return;
         }
 
-        if (!deleting && fields[1] !== fields[2])
+        if (box.action === "passwd" && fields[1] !== fields[2])
         {
             setFields([fields[0], fields[1], ""]);
             setError(t("account.mismatch"));
@@ -107,8 +108,8 @@ export function AccountDialog(
                 : null;
 
     return (
-        <Overlay narrow={narrow} width={400} label={deleting ? t("account.title.delete") : t("account.title.passwd")} cardRef={cardRef} close={close}>
-            <PanelHeader title={deleting ? t("account.title.delete") : t("account.title.passwd")} close={close} />
+        <Overlay narrow={narrow} width={400} label={title} cardRef={cardRef} close={close}>
+            <PanelHeader title={title} close={close} />
 
             <form onSubmit={onSubmit} className="scroller scroller-quiet flex-1 px-6 pb-6 pt-3">
                 <div className="flex flex-col gap-3">
@@ -135,7 +136,7 @@ export function AccountDialog(
                     disabled={box.busy}
                     className={`btn mt-5 w-full py-2.5 ${deleting ? "btn-danger armed" : "btn-accent"}`}
                 >
-                    {deleting ? (armed ? t("acct.delete_for_good") : t("account.title.delete")) : t("account.title.passwd")}
+                    {deleting && armed ? t("acct.delete_for_good") : title}
                 </button>
             </form>
         </Overlay>

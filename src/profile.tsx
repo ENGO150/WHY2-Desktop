@@ -327,10 +327,47 @@ function PresenceRow({ online, pick }: { online: boolean; pick: (online: boolean
     </div>;
 }
 
+function CredentialRow(
+{
+    label, value, editLabel, expanded, disabled, toggle, children,
+}: {
+    label: string;
+    value?: string;
+    editLabel: string;
+    expanded: boolean;
+    disabled: boolean;
+    toggle: () => void;
+    children: React.ReactNode;
+})
+{
+    return (
+        <div className="rounded-lg border border-border px-3 py-2">
+            <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                    <div className="text-[13px] text-muted">{label}</div>
+                    {value !== undefined && <div className="truncate text-[14px]" title={value}>{value}</div>}
+                </div>
+                <button
+                    type="button"
+                    className="btn btn-quiet flex shrink-0 items-center gap-1.5 px-2 py-1 text-[13px]"
+                    aria-expanded={expanded}
+                    aria-label={expanded ? `${t("trust.cancel")} · ${editLabel}` : editLabel}
+                    disabled={disabled}
+                    onClick={toggle}
+                >
+                    <Icon name={expanded ? "close" : "pencil"} className="h-4 w-4" />
+                    {expanded ? t("trust.cancel") : t("menu.edit")}
+                </button>
+            </div>
+            {expanded && <div className="mt-2 flex flex-col gap-2">{children}</div>}
+        </div>
+    );
+}
+
 //OUR OWN PROFILE, EDITABLE
 export function ProfileEditor(
 {
-    username, profile, avatar, color, colors, nameColor, messageColor, pickColor, uploading, narrow, save, pickAvatar, dropAvatar, close,
+    username, profile, avatar, color, colors, nameColor, messageColor, pickColor, uploading, narrow, save, rename, pickAvatar, dropAvatar, close,
 }: {
     username: string;
     profile: ProfileInfo | null;
@@ -342,7 +379,8 @@ export function ProfileEditor(
     pickColor: (name: boolean, choice: VocabularyValue) => void;
     uploading: boolean;
     narrow: boolean;
-    save: (fields: ProfileFields) => Promise<unknown>;
+    save: ((fields: ProfileFields) => Promise<unknown>) | null;
+    rename: ((name: string) => Promise<void>) | null;
     pickAvatar: () => void;
     dropAvatar: () => void;
     close: () => void;
@@ -351,35 +389,69 @@ export function ProfileEditor(
     const [draft, setDraft] = useState<ProfileFields>(() => fieldsOf(profile));
     const [base, setBase] = useState<ProfileFields>(() => fieldsOf(profile));
     const [saving, setSaving] = useState(false);
+    const [savingCredentials, setSavingCredentials] = useState(false);
+    const [nameDraft, setNameDraft] = useState<string | null>(null);
+    const [renameError, setRenameError] = useState("");
     const cardRef = useRef<HTMLDivElement>(null);
+    const previousUsername = useRef(username);
 
     //THE SERVER'S ANSWER WINS OVER UNTOUCHED ROWS
     useEffect(() =>
     {
         const next = fieldsOf(profile);
+        const renamed = previousUsername.current !== username;
+        previousUsername.current = username;
+        if (renamed && same(next, base)) return;
 
         if (saving || same(draft, base)) setDraft(next);
 
         setBase(next);
         setSaving(false);
-    }, [profile]);
+    }, [profile, username]);
 
     useEffect(() => { if (!narrow) cardRef.current?.focus(); }, []);
 
     const website = draft.website.trim();
-    const badWebsite = website !== "" && !webUrl(website);
-    const changed = !same(draft, base);
+    const badWebsite = save !== null && website !== "" && !webUrl(website);
+    const changed = save !== null && !same(draft, base);
+    const name = (nameDraft ?? username).trim();
+    const nameChanged = rename !== null && name !== username;
+    const badName = nameChanged && (!name || /\s/u.test(name));
+    const busy = saving || savingCredentials;
+    const cannotSave = (!changed && !nameChanged) || badName || badWebsite || busy || (nameChanged && uploading);
 
-    const submit = (event: React.FormEvent) =>
+    const submit = async (event: React.FormEvent) =>
     {
         event.preventDefault();
 
-        if (!changed || badWebsite || saving) return;
+        if (cannotSave) return;
 
-        setSaving(true);
+        if (rename && nameChanged)
+        {
+            setRenameError("");
+            setSavingCredentials(true);
+            try
+            {
+                await rename(name);
+                setNameDraft(null);
+            }
+            catch (error)
+            {
+                setRenameError(error instanceof Error ? error.message : String(error));
+                return;
+            }
+            finally
+            {
+                setSavingCredentials(false);
+            }
+        }
 
-        //NOTHING WENT OUT, SO NOTHING IS COMING BACK
-        save({ ...draft, website }).catch(() => setSaving(false));
+        if (save && changed)
+        {
+            setSaving(true);
+            //THE PROFILE EVENT CLEARS THIS AFTER THE SERVER ACKNOWLEDGES THE SAVE
+            save({ ...draft, website }).catch(() => setSaving(false));
+        }
     };
 
     const set = (key: keyof ProfileFields) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -390,8 +462,8 @@ export function ProfileEditor(
             <PanelHeader title={t("card.edit")} close={close} />
 
             <form onSubmit={submit} className="scroller scroller-quiet flex-1 px-6 pb-6 pt-2">
-                <div className="flex flex-col items-center">
-                    <button type="button" disabled={uploading} onClick={pickAvatar} title={t("card.change_picture")} className="group relative rounded-full">
+                {save && <div className="flex flex-col items-center">
+                    <button type="button" disabled={uploading || busy} onClick={pickAvatar} title={t("card.change_picture")} className="group relative rounded-full">
                         <Avatar name={username} color={color} size={88} src={avatar} />
                         <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover:opacity-100">
                             <Icon name="upload" className="h-6 w-6" />
@@ -399,36 +471,72 @@ export function ProfileEditor(
                     </button>
 
                     <div className="mt-2 flex gap-1">
-                        <button type="button" disabled={uploading} onClick={pickAvatar} className="btn btn-quiet px-3 py-1 text-[13px] text-accent">
+                        <button type="button" disabled={uploading || busy} onClick={pickAvatar} className="btn btn-quiet px-3 py-1 text-[13px] text-accent">
                             {uploading ? t("card.uploading") : t("card.change_picture")}
                         </button>
 
                         {profile?.avatar && (
-                            <button type="button" disabled={uploading} onClick={dropAvatar} className="btn btn-quiet px-3 py-1 text-[13px]">
+                            <button type="button" disabled={uploading || busy} onClick={dropAvatar} className="btn btn-quiet px-3 py-1 text-[13px]">
                                 {t("card.remove")}
                             </button>
                         )}
                     </div>
-                </div>
+                </div>}
 
-                {colors.length > 0 && (
+                {rename && <div className="mt-5 flex flex-col gap-3">
+                    <CredentialRow
+                        label={t("login.label.username")}
+                        value={username}
+                        editLabel={t("acct.rename")}
+                        expanded={nameDraft !== null}
+                        disabled={busy}
+                        toggle={() =>
+                        {
+                            setNameDraft(nameDraft === null ? username : null);
+                            setRenameError("");
+                        }}
+                    >
+                        <input
+                            aria-label={t("command.account.rename.args.username")}
+                            value={nameDraft ?? username}
+                            onChange={(event) =>
+                            {
+                                setNameDraft(event.currentTarget.value);
+                                setRenameError("");
+                            }}
+                            className={`field ${badName || renameError ? "border-error" : ""}`}
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            disabled={busy}
+                            autoFocus
+                            aria-invalid={badName || !!renameError}
+                        />
+                        {(badName || renameError) && (
+                            <span role="alert" className="px-1 text-[12.5px] text-error">
+                                {badName ? t("acct.invalid_username") : renameError}
+                            </span>
+                        )}
+                    </CredentialRow>
+                </div>}
+
+                {save && colors.length > 0 && (
                     <div className="mt-5 flex flex-col gap-3">
                         <ColorRow label={t("card.name_color")} colors={colors} current={nameColor} pick={(choice) => pickColor(true, choice)} />
                         <ColorRow label={t("card.message_color")} colors={colors} current={messageColor} pick={(choice) => pickColor(false, choice)} />
                     </div>
                 )}
 
-                <div className="mt-5 flex flex-col gap-3">
+                {save && <fieldset disabled={busy} className="mt-5 flex flex-col gap-3">
                     <PresenceRow online={draft.online_status} pick={(online_status) => setDraft({ ...draft, online_status })} />
                     <input aria-label={t("profile.status")} value={draft.status} onChange={set("status")} placeholder={t("profile.status")} className="field" />
                     <input aria-label={t("profile.pronouns")} value={draft.pronouns} onChange={set("pronouns")} placeholder={t("profile.pronouns")} className="field" spellCheck={false} />
                     <input aria-label={t("profile.website")} value={draft.website} onChange={set("website")} placeholder={t("profile.website")} className={`field ${badWebsite ? "border-error" : ""}`} spellCheck={false} />
                     {badWebsite && <div className="-mt-1.5 px-1 text-[12.5px] text-error">{t("card.bad_website")}</div>}
                     <textarea aria-label={t("profile.bio")} rows={4} value={draft.bio} onChange={set("bio")} placeholder={t("card.about")} className="field resize-none leading-relaxed" />
-                </div>
+                </fieldset>}
 
-                <button type="submit" disabled={!changed || badWebsite || saving} className="btn btn-accent mt-5 w-full py-2">
-                    {saving ? t("card.saving") : t("settings.save")}
+                <button type="submit" disabled={cannotSave} className="btn btn-accent mt-5 w-full py-2">
+                    {busy ? t("card.saving") : t("settings.save")}
                 </button>
             </form>
         </Overlay>

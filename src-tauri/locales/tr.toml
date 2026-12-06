@@ -89,6 +89,8 @@ replace = "Anahtarı değiştir"
 trust = "Güven"
 
 [acct]
+rename = "Kullanıcı adını değiştir"
+invalid_username = "Boşluk içermeyen yeni bir kullanıcı adı girin."
 delete_warning = "Bu işlem geri alınamaz. Onaylamak için tekrar basın."
 delete_for_good = "Kalıcı olarak sil"
 send_failed = "İstek gönderilemedi."
