@@ -8631,9 +8631,9 @@ dependencies = [
 
 [[package]]
 name = "why2-chat"
-version = "2.6.2"
+version = "2.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "074392eab7f00235761c4e2381170019587fc653e2db73d1ba3e11eb454959f6"
+checksum = "73a4ad786533f9377ae42940fdab9369d0d92e26997d1aaea0f63e03d266b478"
 dependencies = [
  "ash",
  "audiopus",
