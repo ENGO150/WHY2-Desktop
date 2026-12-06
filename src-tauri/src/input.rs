@@ -377,30 +377,56 @@ pub(crate) async fn server_command(app: &AppHandle, state: &AppState, write_stre
         },
 
         //ACCOUNT ACTIONS
-        Subcommand::Delete | Subcommand::Passwd => return popup(app, tr!("bridge.invalid_action")),
+        Subcommand::Delete | Subcommand::Rename | Subcommand::Passwd => return popup(app, tr!("bridge.invalid_action")),
     };
 
     send_packet(state, write_stream, code).await;
 }
 
 //ACCOUNT ACTIONS - /account <action>
-fn account_command(app: &AppHandle, parameters: Option<String>)
+async fn account_command(app: &AppHandle, state: &AppState, write_stream: &Arc<MutexAsync<OwnedWriteHalf>>,
+    parameters: Option<String>)
 {
     let Some(info) = command::COMMAND_LIST.iter().find(|info| info.command == Command::Account) else { return };
 
-    let Some(sub) = parameters.as_deref().and_then(|action| info.action(action.trim())) else { return popup(app, tr!("bridge.invalid_action")) };
+    let parameters = parameters.as_deref().unwrap_or_default().trim();
+    let (action, tail) = parameters.split_once(char::is_whitespace).unwrap_or((parameters, ""));
+    let Some(sub) = info.action(action) else { return popup(app, tr!("bridge.invalid_action")) };
+    let tail = tail.trim();
 
-    emit(app, UiEvent::OpenAccount { action: match sub.subcommand
+    let action = match sub.subcommand
     {
-        Subcommand::Delete => AccountAction::Delete,
-        _ => AccountAction::Passwd,
-    } });
+        Subcommand::Delete if tail.is_empty() => AccountAction::Delete,
+        Subcommand::Passwd if tail.is_empty() => AccountAction::Passwd,
+        Subcommand::Rename if tail.is_empty() => AccountAction::Rename,
+        Subcommand::Rename =>
+        {
+            match account_rename_packet(tail)
+            {
+                Ok(code) => send_packet(state, write_stream, code).await,
+                Err(error) => popup(app, error),
+            }
+            return;
+        },
+        _ => return popup(app, tr!("bridge.invalid_usage")),
+    };
+    emit(app, UiEvent::OpenAccount { action });
+}
+
+fn account_rename_packet(username: &str) -> Result<PacketCode, String>
+{
+    let username = username.trim();
+    if username.is_empty() || username.contains(char::is_whitespace)
+    {
+        return Err(tr!("acct.invalid_username"));
+    }
+    Ok(PacketCode::AccountRenameRequest { username: username.to_owned() })
 }
 
 //A FILLED ACCOUNT FORM
 #[tauri::command]
 pub(crate) async fn account_request(action: AccountAction, password: String, new_password: Option<String>,
-    state: State<'_, AppState>) -> Result<(), String>
+    username: Option<String>, state: State<'_, AppState>) -> Result<(), String>
 {
     let Some(write_stream) = state.write_stream.lock().await.clone() else { return Err(tr!("bridge.not_connected")) };
 
@@ -409,6 +435,7 @@ pub(crate) async fn account_request(action: AccountAction, password: String, new
         (AccountAction::Passwd, Some(new_password)) => PacketCode::AccountPasswdRequest { old_password: password, new_password },
         (AccountAction::Passwd, None) => return Err(tr!("account.missing.new")),
         (AccountAction::Delete, _) => PacketCode::AccountDeleteRequest { password },
+        (AccountAction::Rename, _) => account_rename_packet(username.as_deref().unwrap_or_default())?,
     };
 
     send_packet(&state, &write_stream, code).await;
@@ -568,8 +595,7 @@ pub(crate) async fn send_input(input: String, peer: Option<String>, app: AppHand
 
                     Command::Server => server_command(&app, &state, &write_stream, parameters).await,
 
-                    //A FORM, NOT A PACKET
-                    Command::Account => account_command(&app, parameters),
+                    Command::Account => account_command(&app, &state, &write_stream, parameters).await,
 
                     //THE PANE KNOWS WHO HEARTED IT
                     Command::Hearts => match parameters.as_deref().and_then(command::parse_message_id)

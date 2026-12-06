@@ -83,6 +83,8 @@ const CRATE_KEYS: &[&str] =
     "account.missing.current",
     "account.missing.new",
     "account.missing.confirm",
+    "command.account.rename.args.username",
+    "event.account_rename_refused",
     "event.password_refused",
     "event.role",
     "event.wrong_password",

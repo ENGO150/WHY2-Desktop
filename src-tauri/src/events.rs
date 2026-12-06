@@ -18,6 +18,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 use std::
 {
+    collections::HashMap,
     time::Instant,
     sync::atomic::Ordering,
 };
@@ -422,6 +423,22 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
             emit(app, UiEvent::Profile { profile: ProfileInfo::new(username, profile), own, open: !quiet && !saved, saved });
         },
 
+        ClientEvent::AccountRenameResult { username } =>
+        {
+            if let Some(name) = &username
+            {
+                let previous = std::mem::replace(&mut *state.username.lock().unwrap(), name.clone());
+                let mut ids = state.user_ids.lock().unwrap();
+                if let Some(id) = ids.remove(&previous) { ids.insert(name.clone(), id); }
+                drop(ids);
+
+                emit_voice(app);
+                say(app, ChatMessage::ok(tr!("event.account_renamed", username = name)));
+            }
+
+            emit(app, UiEvent::AccountRenameResult { username });
+        },
+
         //A PASSWORD CHANGE CAME BACK
         ClientEvent::Passwd { changed: ok } =>
         {
@@ -510,11 +527,44 @@ pub(crate) async fn handle_event(app: &AppHandle, event: ClientEvent)
 
         ClientEvent::List { users, offline } =>
         {
+            let names: HashMap<_, _> = users.iter().map(|user| (user.id, &user.username))
+                .chain(offline.iter().flatten().map(|user| (user.id, &user.username))).collect();
+            let renamed =
             {
                 let mut ids = state.user_ids.lock().unwrap();
-                for user in &users { ids.insert(user.username.clone(), user.id); }
-                for user in offline.iter().flatten() { ids.insert(user.username.clone(), user.id); }
+                let mut renamed = Vec::new();
+                ids.retain(|previous, id|
+                {
+                    if let Some(&username) = names.get(id)
+                    {
+                        if previous != username
+                        {
+                            renamed.push((previous.clone(), username.clone()));
+                            return false;
+                        }
+                    }
+                    true
+                });
+                ids.extend(names.iter().map(|(&id, &name)| (name.clone(), id)));
+                renamed
+            };
+
+            if !renamed.is_empty()
+            {
+                {
+                    let mut voice = state.voice_roster.lock().unwrap();
+                    for (id, (name, _)) in voice.iter_mut()
+                    {
+                        if let Some(&username) = names.get(id) { name.clone_from(username); }
+                    }
+                }
+                emit_voice(app);
+                for (previous, username) in renamed
+                {
+                    emit(app, UiEvent::UserRenamed { previous, username });
+                }
             }
+
             //THE ROSTER FEEDS THE SIDEBAR EITHER WAY; ONLY A /list THE USER TYPED ALSO ECHOES A BLOCK
             if state.list_requested.swap(false, Ordering::Relaxed)
             {

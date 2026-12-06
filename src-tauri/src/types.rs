@@ -401,6 +401,7 @@ pub(crate) enum ClientValue
 pub(crate) enum AccountAction
 {
     Passwd,
+    Rename,
     Delete,
 }
 
@@ -481,6 +482,8 @@ pub(crate) enum UiEvent
     OpenSettings,                                                 //  /settings - OUR OWN CONFIG, NOT THE SERVER'S
     OpenAccount { action: AccountAction },                        //  /account - THE FORM FOR ONE ACTION
     Passwd { ok: bool },                                          //A PASSWORD CHANGE ANSWERED
+    AccountRenameResult { username: Option<String> },
+    UserRenamed { previous: String, username: String },
     AccountDeleted { ok: bool },                                  //AN ACCOUNT DELETION ANSWERED
     ClientSettings { settings: Vec<ClientSetting> },              //OUR OWN ROWS AGAIN, WHEN SOMETHING ELSE MOVED THEM
     Voice { voice: VoiceState },                                  //THE CALL, WHOLE - THE PANEL DRAWS ITSELF FROM IT
